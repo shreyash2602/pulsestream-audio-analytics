@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseStream — Music Streaming & Audio Analytics</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            surface: {
+              950: '#09090b',
+              900: '#121215',
+              850: '#18181c',
+              800: '#202026',
+              700: '#2d2d35',
+            },
+            accent: {
+              DEFAULT: '#1db954',
+              hover: '#1ed760',
+              dim: 'rgba(29, 185, 84, 0.15)',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #09090b;
+      color: #f4f4f5;
+      overflow-x: hidden;
+    }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #2d2d35; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3f3f46; }
+
+    /* Custom range sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 999px;
+      background: #2d2d35;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      border-radius: 999px;
+      background: #f4f4f5;
+      margin-top: -4px;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    input[type="range"]:hover::-webkit-slider-thumb {
+      background: #1db954;
+      transform: scale(1.2);
+    }
+    input[type="range"]::-moz-range-track {
+      height: 4px;
+      border-radius: 999px;
+      background: #2d2d35;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 12px;
+      height: 12px;
+      border: none;
+      border-radius: 999px;
+      background: #f4f4f5;
+    }
+
+    @keyframes spinSlow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .album-spin {
+      animation: spinSlow 18s linear infinite;
+    }
+    .album-spin.paused {
+      animation-play-state: paused;
+    }
+
+    /* Toast notification */
+    #toast {
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+  </style>
+</head>
+<body class="h-screen flex flex-col bg-surface-950 text-zinc-100 select-none">
+
+  <!-- Top Navigation Header -->
+  <header class="h-14 shrink-0 px-4 sm:px-6 border-b border-zinc-800/80 bg-surface-900/90 backdrop-blur flex items-center justify-between gap-4 z-20">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-400 to-green-600 flex items-center justify-center shadow-lg shadow-emerald-900/40">
+        <!-- Pulse logo SVG -->
+        <svg class="w-4.5 h-4.5 text-zinc-950" fill="currentColor" viewBox="0 0 24 24">
+          <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/>
+        </svg>
+      </div>
+      <span class="font-bold tracking-tight text-base sm:text-lg">Pulse<span class="text-accent">Stream</span></span>
+    </div>
+
+    <!-- Tab Navigation -->
+    <nav class="flex items-center bg-surface-950 p-1 rounded-xl border border-zinc-800/80">
+      <button id="tab-player" class="tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all bg-surface-800 text-white shadow">
+        Player
+      </button>
+      <button id="tab-analytics" class="tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-zinc-400 hover:text-zinc-200">
+        Analytics
+      </button>
+    </nav>
+
+    <!-- Upload Local Audio Button -->
+    <label class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-800 hover:bg-surface-700 border border-zinc-700/70 text-xs sm:text-sm font-medium cursor-pointer transition-colors">
+      <svg class="w-4 h-4 text-accent" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M12 4v12m0-12-4 4m4-4 4 4"/>
+      </svg>
+      <span class="hidden sm:inline">Upload Audio</span>
+      <input id="file-upload" type="file" accept="audio/mp3,audio/mpeg,audio/wav,audio/*" multiple class="hidden" />
+    </label>
+  </header>
+
+  <!-- Main Workspace Area -->
+  <div class="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- Left/Center Content Pane -->
+    <main class="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
+
+      <!-- PLAYER VIEW -->
+      <section id="view-player" class="max-w-4xl mx-auto space-y-6">
+        <!-- Hero Now Playing Card -->
+        <div class="relative rounded-2xl bg-gradient-to-br from-surface-850 via-surface-900 to-surface-950 border border-zinc-800/80 p-5 sm:p-7 shadow-2xl overflow-hidden">
+          <!-- Ambient glow matching active track -->
+          <div id="ambient-glow" class="absolute -top-24 -right-24 w-72 h-72 rounded-full blur-3xl opacity-20 pointer-events-none transition-colors duration-700 bg-emerald-500"></div>
+
+          <div class="relative flex flex-col sm:flex-row items-center gap-6">
+            <!-- Album Art -->
+            <div class="w-36 h-36 sm:w-44 sm:h-44 shrink-0 rounded-2xl overflow-hidden shadow-2xl border border-white/10 bg-surface-800 flex items-center justify-center relative">
+              <div id="hero-art" class="w-full h-full flex items-center justify-center transition-all duration-500"></div>
+              <div class="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent pointer-events-none"></div>
+            </div>
+
+            <!-- Track Info -->
+            <div class="flex-1 text-center sm:text-left min-w-0 space-y-2">
+              <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-accent-dim text-accent text-xs font-semibold uppercase tracking-wider">
+                <span id="status-dot" class="w-2 h-2 rounded-full bg-accent"></span>
+                <span id="status-label">Ready to Play</span>
+              </div>
+              <h1 id="hero-title" class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white truncate">Select a Track</h1>
+              <p id="hero-artist" class="text-sm sm:text-base text-zinc-400 truncate">Web Audio API Synthesizer</p>
+              <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-2 text-xs text-zinc-400">
+                <span id="hero-genre" class="px-2.5 py-1 rounded-md bg-surface-800 border border-zinc-700/60">Ambient</span>
+                <span id="hero-bpm" class="px-2.5 py-1 rounded-md bg-surface-800 border border-zinc-700/60">110 BPM</span>
+                <span id="hero-source" class="px-2.5 py-1 rounded-md bg-surface-800 border border-zinc-700/60">Live Synth</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Real-Time Audio Visualizer Card -->
+        <div class="rounded-2xl bg-surface-900 border border-zinc-800/80 p-4 sm:p-5 shadow-xl space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <svg class="w-4 h-4 text-accent" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h2m4-8v16m4-12v8m4-10v12m4-6h2"/>
+              </svg>
+              <h2 class="text-sm font-semibold text-zinc-200">Real-Time Frequency Spectrum</h2>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="viz-mode-btn" class="px-2.5 py-1 rounded-md bg-surface-800 hover:bg-surface-700 text-xs text-zinc-300 border border-zinc-700/60 transition-colors">
+                Mode: Bars
+              </button>
+              <span class="text-xs text-zinc-500 hidden sm:inline">AnalyserNode FFT 256</span>
+            </div>
+          </div>
+          <div class="w-full h-44 sm:h-52 rounded-xl bg-surface-950 border border-zinc-800/80 overflow-hidden relative">
+            <canvas id="visualizer-canvas" class="w-full h-full block"></canvas>
+            <div id="viz-overlay" class="absolute inset-0 flex items-center justify-center text-xs text-zinc-500 pointer-events-none">
+              Press Play to launch live Web Audio spectrum
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ANALYTICS VIEW -->
+      <section id="view-analytics" class="hidden max-w-4xl mx-auto space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Listening History & Analytics</h1>
+            <p class="text-xs sm:text-sm text-zinc-400">Persisted locally in your browser via <code class="text-accent">localStorage</code></p>
+          </div>
+          <button id="clear-history-btn" class="self-start sm:self-auto px-3 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 text-xs font-medium transition-colors">
+            Reset Analytics
+          </button>
+        </div>
+
+        <!-- KPI Stat Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="rounded-2xl bg-surface-900 border border-zinc-800/80 p-5">
+            <p class="text-xs uppercase tracking-wider text-zinc-400 font-semibold">Total Plays</p>
+            <p id="stat-total-plays" class="text-3xl font-extrabold text-white mt-2">0</p>
+            <p class="text-xs text-zinc-500 mt-1">Tracks started</p>
+          </div>
+          <div class="rounded-2xl bg-surface-900 border border-zinc-800/80 p-5">
+            <p class="text-xs uppercase tracking-wider text-zinc-400 font-semibold">Listening Time</p>
+            <p id="stat-total-time" class="text-3xl font-extrabold text-accent mt-2">0m 0s</p>
+            <p class="text-xs text-zinc-500 mt-1">Active playback duration</p>
+          </div>
+          <div class="rounded-2xl bg-surface-900 border border-zinc-800/80 p-5">
+            <p class="text-xs uppercase tracking-wider text-zinc-400 font-semibold">Top Track</p>
+            <p id="stat-top-track" class="text-lg font-bold text-white mt-2 truncate">—</p>
+            <p id="stat-top-track-plays" class="text-xs text-zinc-500 mt-1">No plays yet</p>
+          </div>
+        </div>
+
+        <!-- Recently Played List -->
+        <div class="rounded-2xl bg-surface-900 border border-zinc-800/80 overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-zinc-800/80 flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-zinc-200">Recently Played</h2>
+            <span id="history-count" class="text-xs text-zinc-500">0 entries</span>
+          </div>
+          <div id="history-list" class="divide-y divide-zinc-800/60 max-h-80 overflow-y-auto">
+            <div class="p-8 text-center text-sm text-zinc-500">No listening history yet. Play a track to start tracking!</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Right Sidebar: Playlist Queue -->
+    <aside class="w-full lg:w-80 shrink-0 border-t lg:border-t-0 lg:border-l border-zinc-800/80 bg-surface-900/70 flex flex-col max-h-60 lg:max-h-none">
+      <div class="px-4 py-3 border-b border-zinc-800/80 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <h2 class="text-sm font-semibold text-zinc-200">Playlist Queue</h2>
+          <span id="queue-count" class="px-2 py-0.5 rounded-full bg-surface-800 text-[11px] font-medium text-zinc-400">4</span>
+        </div>
+        <span class="text-[11px] text-zinc-500">Click to play</span>
+      </div>
+      <div id="queue-list" class="flex-1 overflow-y-auto p-2 space-y-1"></div>
+    </aside>
+  </div>
+
+  <!-- Bottom Persistent Player Control Bar -->
+  <footer class="shrink-0 border-t border-zinc-800/90 bg-surface-900 px-4 sm:px-6 py-3 z-30">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center gap-3 sm:gap-6">
+
+      <!-- Mini Track Info -->
+      <div class="flex items-center gap-3 w-full sm:w-64 min-w-0">
+        <div id="mini-art" class="w-11 h-11 shrink-0 rounded-lg overflow-hidden bg-surface-800 border border-white/10"></div>
+        <div class="min-w-0 flex-1">
+          <p id="mini-title" class="text-sm font-semibold text-white truncate">Neon Pulse</p>
+          <p id="mini-artist" class="text-xs text-zinc-400 truncate">Synth Engine</p>
+        </div>
+      </div>
+
+      <!-- Playback Controls & Seek Bar -->
+      <div class="flex-1 w-full max-w-2xl flex flex-col items-center gap-1.5">
+        <div class="flex items-center gap-4">
+          <button id="prev-btn" class="p-2 rounded-full text-zinc-400 hover:text-white hover:bg-surface-800 transition-colors" title="Previous Track">
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/>
+            </svg>
+          </button>
+          <button id="play-btn" class="w-10 h-10 rounded-full bg-white hover:bg-accent text-zinc-950 flex items-center justify-center shadow-lg transition-all transform active:scale-95" title="Play / Pause">
+            <svg id="play-icon" class="w-5 h-5 ml-0.5" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M8 5v14l11-7z"/>
+            </svg>
+          </button>
+          <button id="next-btn" class="p-2 rounded-full text-zinc-400 hover:text-white hover:bg-surface-800 transition-colors" title="Next Track">
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M16 6h2v12h-2zM6 6l8.5 6L6 18z"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="w-full flex items-center gap-2.5">
+          <span id="time-current" class="text-[11px] text-zinc-400 w-9 text-right tabular-nums">0:00</span>
+          <input id="seek-bar" type="range" min="0" max="100" value="0" step="0.1" class="flex-1" />
+          <span id="time-duration" class="text-[11px] text-zinc-400 w-9 tabular-nums">1:00</span>
+        </div>
+      </div>
+
+      <!-- Volume Control -->
+      <div class="hidden sm:flex items-center justify-end gap-2.5 w-44">
+        <button id="mute-btn" class="text-zinc-400 hover:text-white transition-colors" title="Mute / Unmute">
+          <svg id="volume-icon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+        </button>
+        <input id="volume-slider" type="range" min="0" max="1" step="0.01" value="0.7" class="w-24" />
+      </div>
+    </div>
+  </footer>
+
+  <!-- Toast Message Container -->
+  <div id="toast" class="fixed top-18 right-4 px-4 py-2.5 rounded-xl bg-surface-800 border border-zinc-700 text-xs font-medium text-white shadow-xl opacity-0 pointer-events-none translate-y-2 z-50">
+    Notification
+  </div>
+
+  <!-- Hidden Audio Element for Local Uploads -->
+  <audio id="local-audio" crossorigin="anonymous"></audio>
+
+  <script>
+    /**
+     * PulseStream — Music Streaming & Audio Analytics
+     * Client-side Web Audio API Synthesizer + Local File Playback + AnalyserNode Visualizer + localStorage Analytics
+     */
+
+    // =========================================================================
+    // 1. DEMO TRACK CATALOG (Synthesized client-side — zero broken external URLs)
+    // =========================================================================
+    const DEMO_TRACKS = [
+      {
+        id: 'synth-neon-pulse',
+        title: 'Neon Pulse',
+        artist: 'PulseStream Synth',
+        genre: 'Synthwave',
+        bpm: 118,
+        duration: 64,
+        type: 'synth',
+        gradient: 'from-emerald-500 via-teal-600 to-cyan-700',
+        glow: '#10b981',
+        // Bass + arpeggio note frequencies in Hz
+        bass: [65.41, 65.41, 73.42, 82.41, 55.00, 55.00, 61.74, 65.41],
+        arp:  [261.63, 329.63, 392.00, 523.25, 293.66, 349.23, 440.00, 587.33],
+        wave: 'sawtooth',
+        kickEvery: 2
+      },
+      {
+        id: 'synth-midnight-drift',
+        title: 'Midnight Drift',
+        artist: 'Lo-Fi Engine',
+        genre: 'Chillhop',
+        bpm: 86,
+        duration: 72,
+        type: 'synth',
+        gradient: 'from-violet-600 via-purple-700 to-indigo-800',
+        glow: '#8b5cf6',
+        bass: [55.00, 49.00, 43.65, 49.00],
+        arp:  [220.00, 261.63, 329.63, 392.00, 196.00, 246.94, 293.66, 349.23],
+        wave: 'triangle',
+        kickEvery: 4
+      },
+      {
+        id: 'synth-solar-flare',
+        title: 'Solar Flare',
+        artist: 'Analog Lab',
+        genre: 'Electronic',
+        bpm: 128,
+        duration: 58,
+        type: 'synth',
+        gradient: 'from-amber-500 via-orange-600 to-rose-700',
+        glow: '#f59e0b',
+        bass: [73.42, 73.42, 87.31, 65.41, 82.41, 82.41, 98.00, 73.42],
+        arp:  [293.66, 369.99, 440.00, 587.33, 329.63, 392.00, 493.88, 659.25],
+        wave: 'square',
+        kickEvery: 2
+      },
+      {
+        id: 'synth-deep-horizon',
+        title: 'Deep Horizon',
+        artist: 'Ambient Core',
+        genre: 'Ambient',
+        bpm: 72,
+        duration: 80,
+        type: 'synth',
+        gradient: 'from-sky-500 via-blue-700 to-slate-800',
+        glow: '#0ea5e9',
+        bass: [48.99, 55.00, 61.74, 43.65],
+        arp:  [196.00, 246.94, 293.66, 392.00, 220.00, 261.63, 329.63, 440.00],
+        wave: 'sine',
+        kickEvery: 4
+      }
+    ];
+
+    // =========================================================================
+    // 2. STATE & ANALYTICS (PERSISTED IN localStorage)
+    // =========================================================================
+    const STORAGE_KEY = 'pulsestream_analytics_v1';
+
+    let tracks = [...DEMO_TRACKS];
+    let currentIndex = 0;
+    let isPlaying = false;
+    let currentTime = 0;
+    let volume = 0.7;
+    let isMuted = false;
+    let vizMode = 'bars'; // 'bars' | 'wave'
+
+    // Web Audio nodes
+    let audioCtx = null;
+    let masterGain = null;
+    let analyser = null;
+    let localMediaSource = null;
+    let synthInterval = null;
+    let progressInterval = null;
+    let stepCounter = 0;
+    let animationId = null;
+
+    // Load analytics from localStorage
+    function loadAnalytics() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return { totalPlays: 0, totalSeconds: 0, trackCounts: {}, history: [] };
+    }
+
+    let analytics = loadAnalytics();
+
+    function saveAnalytics() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(analytics));
+      } catch (e) {}
+    }
+
+    function recordTrackStart(track) {
+      analytics.totalPlays += 1;
+      analytics.trackCounts[track.title] = (analytics.trackCounts[track.title] || 0) + 1;
+      analytics.history.unshift({
+        id: track.id,
+        title: track.title,
+        artist: track.artist,
+        genre: track.genre,
+        playedAt: new Date().toISOString()
+      });
+      if (analytics.history.length > 50) analytics.history = analytics.history.slice(0, 50);
+      saveAnalytics();
+      renderAnalytics();
+    }
+
+    // =========================================================================
+    // 3. DOM REFERENCES
+    // =========================================================================
+    const el = {
+      tabPlayer: document.getElementById('tab-player'),
+      tabAnalytics: document.getElementById('tab-analytics'),
+      viewPlayer: document.getElementById('view-player'),
+      viewAnalytics: document.getElementById('view-analytics'),
+      fileUpload: document.getElementById('file-upload'),
+      heroArt: document.getElementById('hero-art'),
+      heroTitle: document.getElementById('hero-title'),
+      heroArtist: document.getElementById('hero-artist'),
+      heroGenre: document.getElementById('hero-genre'),
+      heroBpm: document.getElementById('hero-bpm'),
+      heroSource: document.getElementById('hero-source'),
+      ambientGlow: document.getElementById('ambient-glow'),
+      statusDot: document.getElementById('status-dot'),
+      statusLabel: document.getElementById('status-label'),
+      miniArt: document.getElementById('mini-art'),
+      miniTitle: document.getElementById('mini-title'),
+      miniArtist: document.getElementById('mini-artist'),
+      playBtn: document.getElementById('play-btn'),
+      playIcon: document.getElementById('play-icon'),
+      prevBtn: document.getElementById('prev-btn'),
+      nextBtn: document.getElementById('next-btn'),
+      seekBar: document.getElementById('seek-bar'),
+      timeCurrent: document.getElementById('time-current'),
+      timeDuration: document.getElementById('time-duration'),
+      volumeSlider: document.getElementById('volume-slider'),
+      muteBtn: document.getElementById('mute-btn'),
+      volumeIcon: document.getElementById('volume-icon'),
+      queueList: document.getElementById('queue-list'),
+      queueCount: document.getElementById('queue-count'),
+      canvas: document.getElementById('visualizer-canvas'),
+      vizOverlay: document.getElementById('viz-overlay'),
+      vizModeBtn: document.getElementById('viz-mode-btn'),
+      statTotalPlays: document.getElementById('stat-total-plays'),
+      statTotalTime: document.getElementById('stat-total-time'),
+      statTopTrack: document.getElementById('stat-top-track'),
+      statTopTrackPlays: document.getElementById('stat-top-track-plays'),
+      historyList: document.getElementById('history-list'),
+      historyCount: document.getElementById('history-count'),
+      clearHistoryBtn: document.getElementById('clear-history-btn'),
+      localAudio: document.getElementById('local-audio'),
+      toast: document.getElementById('toast')
+    };
+
+    const canvasCtx = el.canvas.getContext('2d');
+
+    // =========================================================================
+    // 4. WEB AUDIO API INITIALIZATION & SYNTH ENGINE
+    // =========================================================================
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = isMuted ? 0 : volume;
+
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.82;
+
+        masterGain.connect(analyser);
+        analyser.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      if (!localMediaSource) {
+        try {
+          localMediaSource = audioCtx.createMediaElementSource(el.localAudio);
+          localMediaSource.connect(masterGain);
+        } catch (e) {}
+      }
+    }
+
+    function playKick(time) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(140, time);
+      osc.frequency.exponentialRampToValueAtTime(42, time + 0.14);
+      gain.gain.setValueAtTime(0.65, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.22);
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start(time);
+      osc.stop(time + 0.24);
+    }
+
+    function playTone(freq, time, dur, waveType, peakGain) {
+      const osc = audioCtx.createOscillator();
+      const filter = audioCtx.createBiquadFilter();
+      const gain = audioCtx.createGain();
+
+      osc.type = waveType;
+      osc.frequency.setValueAtTime(freq, time);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1400, time);
+      filter.frequency.exponentialRampToValueAtTime(380, time + dur);
+
+      gain.gain.setValueAtTime(0.001, time);
+      gain.gain.linearRampToValueAtTime(peakGain, time + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(masterGain);
+      osc.start(time);
+      osc.stop(time + dur + 0.02);
+    }
+
+    function startSynthLoop(track) {
+      stopSynthLoop();
+      const stepMs = (60 / track.bpm) * 500; // eighth-note pulse
+      const tick = () => {
+        if (!audioCtx || !isPlaying) return;
+        const now = audioCtx.currentTime;
+        if (stepCounter % track.kickEvery === 0) playKick(now);
+        const bassFreq = track.bass[stepCounter % track.bass.length];
+        const arpFreq = track.arp[stepCounter % track.arp.length];
+        playTone(bassFreq, now, stepMs / 1000 * 1.6, 'sawtooth', 0.16);
+        playTone(arpFreq, now, stepMs / 1000 * 0.9, track.wave, 0.09);
+        stepCounter++;
+      };
+      tick();
+      synthInterval = setInterval(tick, stepMs);
+    }
+
+    function stopSynthLoop() {
+      if (synthInterval) {
+        clearInterval(synthInterval);
+        synthInterval = null;
+      }
+    }
+
+    // =========================================================================
+    // 5. PLAYBACK CONTROLLER
+    // =========================================================================
+    function formatTime(sec) {
+      const s = Math.max(0, Math.floor(sec || 0));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${m}:${r < 10 ? '0' : ''}${r}`;
+    }
+
+    function showToast(msg) {
+      el.toast.textContent = msg;
+      el.toast.classList.remove('opacity-0', 'translate-y-2');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => {
+        el.toast.classList.add('opacity-0', 'translate-y-2');
+      }, 2400);
+    }
+
+    function renderArt(container, track, sizeClass) {
+      container.innerHTML = `
+        <div class="w-full h-full bg-gradient-to-br ${track.gradient} flex items-center justify-center">
+          <svg class="${sizeClass} text-white/85 drop-shadow" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/>
+          </svg>
+        </div>
+      `;
+    }
+
+    function updateNowPlayingUI() {
+      const track = tracks[currentIndex];
+      el.heroTitle.textContent = track.title;
+      el.heroArtist.textContent = track.artist;
+      el.heroGenre.textContent = track.genre;
+      el.heroBpm.textContent = track.type === 'local' ? 'Local Audio' : `${track.bpm} BPM`;
+      el.heroSource.textContent = track.type === 'local' ? 'Uploaded File' : 'Live Synth';
+      el.ambientGlow.style.backgroundColor = track.glow || '#10b981';
+
+      el.miniTitle.textContent = track.title;
+      el.miniArtist.textContent = track.artist;
+
+      renderArt(el.heroArt, track, 'w-14 h-14');
+      renderArt(el.miniArt, track, 'w-5 h-5');
+
+      el.timeDuration.textContent = formatTime(track.duration);
+      el.seekBar.max = track.duration || 100;
+      el.seekBar.value = currentTime;
+      el.timeCurrent.textContent = formatTime(currentTime);
+
+      el.statusLabel.textContent = isPlaying ? 'Now Playing' : 'Paused';
+      el.statusDot.className = isPlaying
+        ? 'w-2 h-2 rounded-full bg-accent animate-pulse'
+        : 'w-2 h-2 rounded-full bg-zinc-500';
+
+      el.playIcon.innerHTML = isPlaying
+        ? '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>'
+        : '<path d="M8 5v14l11-7z"/>';
+
+      el.vizOverlay.style.display = isPlaying ? 'none' : 'flex';
+      renderQueue();
+    }
+
+    function startProgressTimer() {
+      stopProgressTimer();
+      progressInterval = setInterval(() => {
+        if (!isPlaying) return;
+        const track = tracks[currentIndex];
+
+        if (track.type === 'local') {
+          currentTime = el.localAudio.currentTime;
+          if (!isNaN(el.localAudio.duration) && el.localAudio.duration > 0) {
+            track.duration = el.localAudio.duration;
+            el.seekBar.max = track.duration;
+            el.timeDuration.textContent = formatTime(track.duration);
+          }
+        } else {
+          currentTime += 0.25;
+          if (currentTime >= track.duration) {
+            nextTrack();
+            return;
+          }
+        }
+
+        el.seekBar.value = currentTime;
+        el.timeCurrent.textContent = formatTime(currentTime);
+
+        // Track active listening seconds
+        analytics.totalSeconds += 0.25;
+        if (Math.floor(analytics.totalSeconds * 4) % 8 === 0) {
+          saveAnalytics();
+          if (!el.viewAnalytics.classList.contains('hidden')) renderAnalytics();
+        }
+      }, 250);
+    }
+
+    function stopProgressTimer() {
+      if (progressInterval) {
+        clearInterval(progressInterval);
+        progressInterval = null;
+      }
+    }
+
+    function loadAndPlay(index, resetTime = true) {
+      ensureAudioContext();
+      stopSynthLoop();
+      el.localAudio.pause();
+
+      currentIndex = (index + tracks.length) % tracks.length;
+      if (resetTime) currentTime = 0;
+
+      const track = tracks[currentIndex];
+      isPlaying = true;
+      stepCounter = 0;
+
+      if (track.type === 'local') {
+        if (el.localAudio.src !== track.url) {
+          el.localAudio.src = track.url;
+        }
+        el.localAudio.currentTime = currentTime;
+        el.localAudio.play().catch(() => {});
+      } else {
+        startSynthLoop(track);
+      }
+
+      if (resetTime) recordTrackStart(track);
+      updateNowPlayingUI();
+      startProgressTimer();
+    }
+
+    function togglePlay() {
+      ensureAudioContext();
+      const track = tracks[currentIndex];
+      if (!isPlaying) {
+        isPlaying = true;
+        if (currentTime === 0) recordTrackStart(track);
+        if (track.type === 'local') {
+          if (el.localAudio.src !== track.url) el.localAudio.src = track.url;
+          el.localAudio.currentTime = currentTime;
+          el.localAudio.play().catch(() => {});
+        } else {
+          startSynthLoop(track);
+        }
+        startProgressTimer();
+      } else {
+        isPlaying = false;
+        stopSynthLoop();
+        el.localAudio.pause();
+        stopProgressTimer();
+        saveAnalytics();
+      }
+      updateNowPlayingUI();
+    }
+
+    function nextTrack() { loadAndPlay(currentIndex + 1, true); }
+    function prevTrack() {
+      if (currentTime > 3) {
+        currentTime = 0;
+        if (tracks[currentIndex].type === 'local') el.localAudio.currentTime = 0;
+        updateNowPlayingUI();
+      } else {
+        loadAndPlay(currentIndex - 1, true);
+      }
+    }
+
+    // =========================================================================
+    // 6. REAL-TIME CANVAS VISUALIZER
+    // =========================================================================
+    function resizeCanvas() {
+      const rect = el.canvas.parentElement.getBoundingClientRect();
+      el.canvas.width = Math.max(1, Math.floor(rect.width));
+      el.canvas.height = Math.max(1, Math.floor(rect.height));
+    }
+
+    function drawVisualizer() {
+      animationId = requestAnimationFrame(drawVisualizer);
+      const w = el.canvas.width;
+      const h = el.canvas.height;
+      canvasCtx.clearRect(0, 0, w, h);
+
+      if (!analyser || !isPlaying) return;
+
+      const bufferLength = analyser.frequencyBinCount;
+      const dataArray = new Uint8Array(bufferLength);
+
+      if (vizMode === 'bars') {
+        analyser.getByteFrequencyData(dataArray);
+        const barCount = Math.min(64, bufferLength);
+        const gap = 3;
+        const barWidth = (w - gap * (barCount - 1)) / barCount;
+
+        for (let i = 0; i < barCount; i++) {
+          const val = dataArray[i] / 255;
+          const barHeight = Math.max(4, val * (h - 14));
+          const x = i * (barWidth + gap);
+          const y = h - barHeight;
+
+          const grad = canvasCtx.createLinearGradient(0, h, 0, y);
+          grad.addColorStop(0, '#1db954');
+          grad.addColorStop(0.6, '#10b981');
+          grad.addColorStop(1, '#34d399');
+
+          canvasCtx.fillStyle = grad;
+          canvasCtx.beginPath();
+          canvasCtx.roundRect(x, y, barWidth, barHeight, [4, 4, 0, 0]);
+          canvasCtx.fill();
+        }
+      } else {
+        analyser.getByteTimeDomainData(dataArray);
+        canvasCtx.lineWidth = 2.5;
+        canvasCtx.strokeStyle = '#1db954';
+        canvasCtx.beginPath();
+        const sliceWidth = w / bufferLength;
+        let x = 0;
+        for (let i = 0; i < bufferLength; i++) {
+          const v = dataArray[i] / 128.0;
+          const y = (v * h) / 2;
+          if (i === 0) canvasCtx.moveTo(x, y);
+          else canvasCtx.lineTo(x, y);
+          x += sliceWidth;
+        }
+        canvasCtx.lineTo(w, h / 2);
+        canvasCtx.stroke();
+      }
+    }
+
+    // =========================================================================
+    // 7. QUEUE & ANALYTICS RENDERING
+    // =========================================================================
+    function renderQueue() {
+      el.queueCount.textContent = tracks.length;
+      el.queueList.innerHTML = tracks.map((t, idx) => {
+        const active = idx === currentIndex;
+        return `
+          <button data-idx="${idx}" class="queue-item w-full flex items-center gap-3 p-2 rounded-xl text-left transition-colors ${active ? 'bg-accent-dim border border-accent/30' : 'hover:bg-surface-800 border border-transparent'}">
+            <div class="w-10 h-10 shrink-0 rounded-lg bg-gradient-to-br ${t.gradient} flex items-center justify-center">
+              ${active && isPlaying
+                ? '<span class="flex items-end gap-0.5 h-3.5"><span class="w-0.5 h-full bg-white animate-pulse"></span><span class="w-0.5 h-2/3 bg-white animate-pulse"></span><span class="w-0.5 h-full bg-white animate-pulse"></span></span>'
+                : '<svg class="w-4 h-4 text-white/80" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>'
+              }
+            </div>
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-medium truncate ${active ? 'text-accent' : 'text-zinc-200'}">${t.title}</p>
+              <p class="text-xs text-zinc-400 truncate">${t.artist}</p>
+            </div>
+            <span class="text-[11px] text-zinc-500 tabular-nums">${formatTime(t.duration)}</span>
+          </button>
+        `;
+      }).join('');
+
+      el.queueList.querySelectorAll('.queue-item').forEach(btn => {
+        btn.addEventListener('click', () => loadAndPlay(parseInt(btn.dataset.idx, 10), true));
+      });
+    }
+
+    function renderAnalytics() {
+      el.statTotalPlays.textContent = analytics.totalPlays;
+      const mins = Math.floor(analytics.totalSeconds / 60);
+      const secs = Math.floor(analytics.totalSeconds % 60);
+      el.statTotalTime.textContent = `${mins}m ${secs}s`;
+
+      let topTitle = '—';
+      let topCount = 0;
+      for (const [title, count] of Object.entries(analytics.trackCounts)) {
+        if (count > topCount) {
+          topCount = count;
+          topTitle = title;
+        }
+      }
+      el.statTopTrack.textContent = topTitle;
+      el.statTopTrackPlays.textContent = topCount > 0 ? `${topCount} play${topCount === 1 ? '' : 's'}` : 'No plays yet';
+
+      el.historyCount.textContent = `${analytics.history.length} entr${analytics.history.length === 1 ? 'y' : 'ies'}`;
+      if (analytics.history.length === 0) {
+        el.historyList.innerHTML = '<div class="p-8 text-center text-sm text-zinc-500">No listening history yet. Play a track to start tracking!</div>';
+        return;
+      }
+
+      el.historyList.innerHTML = analytics.history.map(item => {
+        const timeStr = new Date(item.playedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        return `
+          <div class="px-5 py-3 flex items-center justify-between gap-4 hover:bg-surface-850 transition-colors">
+            <div class="min-w-0">
+              <p class="text-sm font-medium text-zinc-100 truncate">${item.title}</p>
+              <p class="text-xs text-zinc-400 truncate">${item.artist} • ${item.genre}</p>
+            </div>
+            <span class="text-xs text-zinc-500 shrink-0 tabular-nums">${timeStr}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 8. EVENT LISTENERS
+    // =========================================================================
+    el.playBtn.addEventListener('click', togglePlay);
+    el.nextBtn.addEventListener('click', nextTrack);
+    el.prevBtn.addEventListener('click', prevTrack);
+
+    el.seekBar.addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value);
+      currentTime = val;
+      el.timeCurrent.textContent = formatTime(val);
+      if (tracks[currentIndex].type === 'local') {
+        el.localAudio.currentTime = val;
+      }
+    });
+
+    el.volumeSlider.addEventListener('input', (e) => {
+      volume = parseFloat(e.target.value);
+      isMuted = volume === 0;
+      if (masterGain) masterGain.gain.value = volume;
+      el.localAudio.volume = volume;
+    });
+
+    el.muteBtn.addEventListener('click', () => {
+      isMuted = !isMuted;
+      const target = isMuted ? 0 : volume;
+      if (masterGain) masterGain.gain.value = target;
+      el.volumeSlider.value = target;
+    });
+
+    el.localAudio.addEventListener('ended', nextTrack);
+
+    // Local MP3/WAV File Upload
+    el.fileUpload.addEventListener('change', (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      let addedCount = 0;
+      files.forEach(file => {
+        const url = URL.createObjectURL(file);
+        const cleanName = file.name.replace(/\.[^/.]+$/, '');
+        tracks.push({
+          id: `local-${Date.now()}-${addedCount}`,
+          title: cleanName,
+          artist: 'Local Upload',
+          genre: file.type.includes('wav') ? 'WAV Audio' : 'MP3 Audio',
+          bpm: 0,
+          duration: 0,
+          type: 'local',
+          url,
+          gradient: 'from-pink-600 via-rose-600 to-amber-600',
+          glow: '#ec4899'
+        });
+        addedCount++;
+      });
+      renderQueue();
+      showToast(`Added ${addedCount} local track${addedCount > 1 ? 's' : ''} to queue`);
+      loadAndPlay(tracks.length - addedCount, true);
+      e.target.value = '';
+    });
+
+    // Visualizer Mode Toggle
+    el.vizModeBtn.addEventListener('click', () => {
+      vizMode = vizMode === 'bars' ? 'wave' : 'bars';
+      el.vizModeBtn.textContent = `Mode: ${vizMode === 'bars' ? 'Bars' : 'Wave'}`;
+    });
+
+    // Tab Switching
+    function switchTab(tab) {
+      const isPlayer = tab === 'player';
+      el.viewPlayer.classList.toggle('hidden', !isPlayer);
+      el.viewAnalytics.classList.toggle('hidden', isPlayer);
+      el.tabPlayer.className = isPlayer
+        ? 'tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all bg-surface-800 text-white shadow'
+        : 'tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-zinc-400 hover:text-zinc-200';
+      el.tabAnalytics.className = !isPlayer
+        ? 'tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all bg-surface-800 text-white shadow'
+        : 'tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-zinc-400 hover:text-zinc-200';
+      if (isPlayer) resizeCanvas();
+      else renderAnalytics();
+    }
+
+    el.tabPlayer.addEventListener('click', () => switchTab('player'));
+    el.tabAnalytics.addEventListener('click', () => switchTab('analytics'));
+
+    el.clearHistoryBtn.addEventListener('click', () => {
+      analytics = { totalPlays: 0, totalSeconds: 0, trackCounts: {}, history: [] };
+      saveAnalytics();
+      renderAnalytics();
+      showToast('Analytics & listening history cleared');
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+
+    // Initialize on load
+    window.addEventListener('load', () => {
+      updateNowPlayingUI();
+      renderAnalytics();
+      resizeCanvas();
+      drawVisualizer();
+    });
+  </script>
+</body>
+</html>
